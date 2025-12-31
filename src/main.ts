@@ -8,8 +8,28 @@ type SearchItem = {
   kind: "action" | "link" | "command";
 };
 
+function safeBackendLog(level: string, message: string) {
+  void invoke("frontend_log", { level, message }).catch(() => {
+    // ignore (backend might not be ready yet)
+  });
+}
+
+safeBackendLog("info", `frontend boot: href=${window.location.href}`);
+window.addEventListener("error", (ev) => {
+  const msg = (ev as ErrorEvent).message ?? "unknown";
+  const file = (ev as ErrorEvent).filename ?? "";
+  const line = (ev as ErrorEvent).lineno ?? 0;
+  const col = (ev as ErrorEvent).colno ?? 0;
+  safeBackendLog("error", `window.error: ${msg} @ ${file}:${line}:${col}`);
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const reason = (ev as PromiseRejectionEvent).reason;
+  safeBackendLog("error", `unhandledrejection: ${String(reason)}`);
+});
+
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("#app not found");
+safeBackendLog("info", "#app found");
 
 app.innerHTML = `
   <div class="window">
@@ -25,6 +45,7 @@ app.innerHTML = `
     <div id="status" class="status"></div>
   </div>
 `;
+safeBackendLog("info", "UI template injected");
 
 const input = document.querySelector<HTMLInputElement>("#q");
 const list = document.querySelector<HTMLUListElement>("#list");
@@ -32,6 +53,7 @@ const status = document.querySelector<HTMLDivElement>("#status");
 const closeBtn = document.querySelector<HTMLButtonElement>("#close");
 if (!input || !list || !status) throw new Error("UI nodes not found");
 if (!closeBtn) throw new Error("close button not found");
+safeBackendLog("info", "UI nodes ready");
 
 let items: SearchItem[] = [];
 let activeIndex = 0;
@@ -102,6 +124,7 @@ async function doSearch(query: string) {
     clampActive();
     render();
   } catch (e) {
+    safeBackendLog("error", `doSearch failed: ${String(e)}`);
     status.textContent = `搜索失败：${String(e)}`;
   }
 }
@@ -114,6 +137,7 @@ async function runActive() {
     const msg = await invoke<string>("run_action", { id: it.id });
     status.textContent = msg;
   } catch (e) {
+    safeBackendLog("error", `runActive failed: ${String(e)}`);
     status.textContent = `运行失败：${String(e)}`;
   }
 }
@@ -156,3 +180,4 @@ closeBtn.addEventListener("click", () => void invoke("hide_window"));
 // Initial focus + initial results
 input.focus();
 void doSearch("");
+safeBackendLog("info", "init done");
